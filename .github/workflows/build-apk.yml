@@ -94,6 +94,7 @@ jobs:
                 @JavascriptInterface public void testAlarm(){Reminders.testAlarm(MainActivity.this);}
                 @JavascriptInterface public void battery(){runOnUiThread(()->{try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}});}
                 @JavascriptInterface public void settings(){runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));}
+                @JavascriptInterface public void addToCalendar(String title,long start,long end,boolean allDay,String notes){runOnUiThread(()->{try{Intent i=new Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI).putExtra(android.provider.CalendarContract.Events.TITLE,title).putExtra(android.provider.CalendarContract.Events.DESCRIPTION,notes).putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME,start).putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,end).putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY,allDay);startActivity(i);}catch(Exception e){wv.evaluateJavascript("toast('لا يوجد تطبيق تقويم على هذا الهاتف','error')",null);}});}
                 @JavascriptInterface public void exact(){if(Build.VERSION.SDK_INT>=31&&!getSystemService(AlarmManager.class).canScheduleExactAlarms())startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}
               },"RattibAndroid");
               pendingOpen=getIntent().getStringExtra("open");
@@ -172,3 +173,4 @@ jobs:
           "$AS" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | head -4
       - uses: actions/upload-artifact@v4
         with: {name: rattib-apk, path: app/build/outputs/apk/debug/app-debug.apk}
+        
