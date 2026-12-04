@@ -90,9 +90,10 @@ jobs:
                 @JavascriptInterface public void sync(String j){Reminders.save(MainActivity.this,j);}
                 @JavascriptInterface public String pending(){String p=pendingOpen;pendingOpen=null;return p==null?"":p;}
                 @JavascriptInterface public String status(){try{org.json.JSONObject o=new org.json.JSONObject();o.put("notif",getSystemService(NotificationManager.class).areNotificationsEnabled());o.put("exact",Build.VERSION.SDK_INT<31||getSystemService(AlarmManager.class).canScheduleExactAlarms());o.put("battery",getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));o.put("mic",checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED);o.put("scheduled",new org.json.JSONArray(Reminders.sp(MainActivity.this).getString("ids","[]")).length());return o.toString();}catch(Exception e){return "{}";}}
-                @JavascriptInterface public void testNow(){Reminders.notifyNow(MainActivity.this,"test","اختبار الإشعار","إذا شفت هذا الإشعار فالإشعارات سليمة 🌿");}
+                @JavascriptInterface public void testNow(){Reminders.notifyNow(MainActivity.this,"test","تجربة الإشعار","هكذا سيظهر إشعار المهام.");}
                 @JavascriptInterface public void testAlarm(){Reminders.testAlarm(MainActivity.this);}
                 @JavascriptInterface public void battery(){runOnUiThread(()->{try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}});}
+                @JavascriptInterface public void soundSettings(){runOnUiThread(()->{try{startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,Reminders.CH));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}});}
                 @JavascriptInterface public void settings(){runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));}
                 @JavascriptInterface public void addToCalendar(String title,long start,long end,boolean allDay,String notes){runOnUiThread(()->{try{Intent i=new Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI).putExtra(android.provider.CalendarContract.Events.TITLE,title).putExtra(android.provider.CalendarContract.Events.DESCRIPTION,notes).putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME,start).putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,end).putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY,allDay);startActivity(i);}catch(Exception e){wv.evaluateJavascript("toast('لا يوجد تطبيق تقويم على هذا الهاتف','error')",null);}});}
                 @JavascriptInterface public void exact(){if(Build.VERSION.SDK_INT>=31&&!getSystemService(AlarmManager.class).canScheduleExactAlarms())startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}
@@ -108,8 +109,8 @@ jobs:
           package com.rattib.app;
           import android.app.*;import android.content.*;import android.os.Build;import org.json.*;
           public class Reminders {
-            static final String CH="rattib";
-            static void channel(Context c){if(Build.VERSION.SDK_INT>=26){NotificationChannel ch=new NotificationChannel(CH,"تذكيرات رتّب",NotificationManager.IMPORTANCE_HIGH);ch.setDescription("تذكيرات المهام والأنشطة");c.getSystemService(NotificationManager.class).createNotificationChannel(ch);}}
+            static final String CH="rattib_v2";
+            static void channel(Context c){if(Build.VERSION.SDK_INT>=26){NotificationManager m=c.getSystemService(NotificationManager.class);m.deleteNotificationChannel("rattib");NotificationChannel ch=new NotificationChannel(CH,"تذكيرات رتّب",NotificationManager.IMPORTANCE_HIGH);ch.setDescription("تذكير بالمهام والمواعيد");ch.enableVibration(true);ch.setVibrationPattern(new long[]{0,250,120,250});ch.enableLights(true);ch.setLightColor(0xFF48685A);ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());m.createNotificationChannel(ch);}}
             static SharedPreferences sp(Context c){return c.getSharedPreferences("rem",0);}
             static void save(Context c,String j){sp(c).edit().putString("list",j).apply();schedule(c);}
             static PendingIntent pi(Context c,String id,String t,String x,long at,int f){Intent i=new Intent(c,AlarmReceiver.class).putExtra("id",id).putExtra("title",t).putExtra("text",x).putExtra("at",at);return PendingIntent.getBroadcast(c,id.hashCode(),i,f|PendingIntent.FLAG_IMMUTABLE);}
@@ -128,9 +129,10 @@ jobs:
               Intent o=new Intent(c,MainActivity.class).putExtra("open",id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
               PendingIntent tap=PendingIntent.getActivity(c,id.hashCode(),o,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
               Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CH):new Notification.Builder(c);
-              b.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("🌿 "+title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF48685A).setAutoCancel(true).setContentIntent(tap).setCategory(Notification.CATEGORY_REMINDER).setPriority(Notification.PRIORITY_HIGH);
+              b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF48685A).setAutoCancel(true).setContentIntent(tap).setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PUBLIC).setWhen(System.currentTimeMillis());
+              if(Build.VERSION.SDK_INT<26)b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
               c.getSystemService(NotificationManager.class).notify(id.hashCode(),b.build());}
-            static void testAlarm(Context c){AlarmManager am=c.getSystemService(AlarmManager.class);long at=System.currentTimeMillis()+60000;PendingIntent p=pi(c,"test","اختبار المنبّه","وصل التنبيه من منبّه النظام 🌿",at,PendingIntent.FLAG_UPDATE_CURRENT);
+            static void testAlarm(Context c){AlarmManager am=c.getSystemService(AlarmManager.class);long at=System.currentTimeMillis()+60000;PendingIntent p=pi(c,"test","تجربة المنبّه","وصل التنبيه من النظام.",at,PendingIntent.FLAG_UPDATE_CURRENT);
               if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);}
             public static class AlarmReceiver extends BroadcastReceiver{@Override public void onReceive(Context c,Intent i){
               String id=i.getStringExtra("id");notifyNow(c,id,i.getStringExtra("title"),i.getStringExtra("text"));
@@ -139,6 +141,10 @@ jobs:
               schedule(c);}}
             public static class BootReceiver extends BroadcastReceiver{@Override public void onReceive(Context c,Intent i){schedule(c);}}
           }
+          RATTIB_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_stat.xml <<'RATTIB_EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"/></vector>
           RATTIB_EOF
           cp rattib.html app/src/main/assets/rattib.html
 
