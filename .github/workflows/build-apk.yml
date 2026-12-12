@@ -28,7 +28,7 @@ jobs:
         with: {gradle-version: '8.5'}
       - name: Create Android project files
         run: |
-          mkdir -p app/src/main/java/com/rattib/app app/src/main/assets
+          mkdir -p app/src/main/java/com/rattib/app app/src/main/assets app/src/main/res/raw app/src/main/res/drawable
           cat > settings.gradle <<'RATTIB_EOF'
           pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}
           dependencyResolutionManagement{repositories{google();mavenCentral()}}
@@ -51,103 +51,17 @@ jobs:
            compileOptions{sourceCompatibility JavaVersion.VERSION_1_8;targetCompatibility JavaVersion.VERSION_1_8}}
           dependencies{implementation 'androidx.webkit:webkit:1.8.0'}
           RATTIB_EOF
-          cat > app/src/main/AndroidManifest.xml <<'RATTIB_EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-            <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-            <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
-            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
-            <application android:label="رتّب" android:supportsRtl="true" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
-                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-              </activity>
-              <receiver android:name=".Reminders$AlarmReceiver" android:exported="false"/>
-              <receiver android:name=".Reminders$BootReceiver" android:exported="true">
-                <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter>
-              </receiver>
-            </application>
-          </manifest>
-          RATTIB_EOF
-          cat > app/src/main/java/com/rattib/app/MainActivity.java <<'RATTIB_EOF'
-          package com.rattib.app;
-          import android.Manifest;import android.app.*;import android.content.*;import android.content.pm.PackageManager;import android.net.Uri;import android.os.*;import android.webkit.*;
-          import androidx.webkit.WebViewAssetLoader;
-          public class MainActivity extends Activity {
-            WebView wv; PermissionRequest pendingReq; String pendingOpen;
-            @Override protected void onCreate(Bundle b){super.onCreate(b);Reminders.channel(this);
-              java.util.ArrayList<String> need=new java.util.ArrayList<>();
-              if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)need.add(Manifest.permission.POST_NOTIFICATIONS);
-              if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)need.add(Manifest.permission.RECORD_AUDIO);
-              if(!need.isEmpty())requestPermissions(need.toArray(new String[0]),1);
-              wv=new WebView(this);setContentView(wv);WebSettings s=wv.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);
-              final WebViewAssetLoader al=new WebViewAssetLoader.Builder().addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
-              wv.setWebViewClient(new WebViewClient(){@Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return al.shouldInterceptRequest(r.getUrl());}});
-              wv.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(final PermissionRequest r){runOnUiThread(()->{
-                if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)r.grant(r.getResources());else{pendingReq=r;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},2);}});}});
-              wv.addJavascriptInterface(new Object(){
-                @JavascriptInterface public void sync(String j){Reminders.save(MainActivity.this,j);}
-                @JavascriptInterface public String pending(){String p=pendingOpen;pendingOpen=null;return p==null?"":p;}
-                @JavascriptInterface public String status(){try{org.json.JSONObject o=new org.json.JSONObject();o.put("notif",getSystemService(NotificationManager.class).areNotificationsEnabled());o.put("exact",Build.VERSION.SDK_INT<31||getSystemService(AlarmManager.class).canScheduleExactAlarms());o.put("battery",getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));o.put("mic",checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED);o.put("scheduled",new org.json.JSONArray(Reminders.sp(MainActivity.this).getString("ids","[]")).length());return o.toString();}catch(Exception e){return "{}";}}
-                @JavascriptInterface public void testNow(){Reminders.notifyNow(MainActivity.this,"test","تجربة الإشعار","هكذا سيظهر إشعار المهام.");}
-                @JavascriptInterface public void testAlarm(){Reminders.testAlarm(MainActivity.this);}
-                @JavascriptInterface public void battery(){runOnUiThread(()->{try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName())));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}});}
-                @JavascriptInterface public void soundSettings(){runOnUiThread(()->{try{startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,Reminders.CH));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}});}
-                @JavascriptInterface public void settings(){runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));}
-                @JavascriptInterface public void addToCalendar(String title,long start,long end,boolean allDay,String notes){runOnUiThread(()->{try{Intent i=new Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI).putExtra(android.provider.CalendarContract.Events.TITLE,title).putExtra(android.provider.CalendarContract.Events.DESCRIPTION,notes).putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME,start).putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,end).putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY,allDay);startActivity(i);}catch(Exception e){wv.evaluateJavascript("toast('لا يوجد تطبيق تقويم على هذا الهاتف','error')",null);}});}
-                @JavascriptInterface public void exact(){if(Build.VERSION.SDK_INT>=31&&!getSystemService(AlarmManager.class).canScheduleExactAlarms())startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}
-              },"RattibAndroid");
-              pendingOpen=getIntent().getStringExtra("open");
-              wv.loadUrl("https://appassets.androidplatform.net/assets/rattib.html");}
-            @Override protected void onNewIntent(Intent i){super.onNewIntent(i);String o=i.getStringExtra("open");if(o!=null)wv.evaluateJavascript("window.openFromNative&&openFromNative("+org.json.JSONObject.quote(o)+")",null);}
-            @Override public void onRequestPermissionsResult(int c,String[] p,int[] g){if(c==2&&pendingReq!=null){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)pendingReq.grant(pendingReq.getResources());else pendingReq.deny();pendingReq=null;}}
-            @Override public void onBackPressed(){wv.evaluateJavascript("(function(){return S.v=='home'&&!$('#mb').classList.contains('o')})()",v->{if("true".equals(v))finish();else wv.evaluateJavascript("history.back()",null);});}
-          }
-          RATTIB_EOF
-          cat > app/src/main/java/com/rattib/app/Reminders.java <<'RATTIB_EOF'
-          package com.rattib.app;
-          import android.app.*;import android.content.*;import android.os.Build;import org.json.*;
-          public class Reminders {
-            static final String CH="rattib_v2";
-            static void channel(Context c){if(Build.VERSION.SDK_INT>=26){NotificationManager m=c.getSystemService(NotificationManager.class);m.deleteNotificationChannel("rattib");NotificationChannel ch=new NotificationChannel(CH,"تذكيرات رتّب",NotificationManager.IMPORTANCE_HIGH);ch.setDescription("تذكير بالمهام والمواعيد");ch.enableVibration(true);ch.setVibrationPattern(new long[]{0,250,120,250});ch.enableLights(true);ch.setLightColor(0xFF48685A);ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);ch.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());m.createNotificationChannel(ch);}}
-            static SharedPreferences sp(Context c){return c.getSharedPreferences("rem",0);}
-            static void save(Context c,String j){sp(c).edit().putString("list",j).apply();schedule(c);}
-            static PendingIntent pi(Context c,String id,String t,String x,long at,int f){Intent i=new Intent(c,AlarmReceiver.class).putExtra("id",id).putExtra("title",t).putExtra("text",x).putExtra("at",at);return PendingIntent.getBroadcast(c,id.hashCode(),i,f|PendingIntent.FLAG_IMMUTABLE);}
-            /** يلغي كل التنبيهات القديمة ثم يجدول أول موعد قادم لكل تذكير (نفس requestCode = لا تكرار). */
-            static void schedule(Context c){try{AlarmManager am=c.getSystemService(AlarmManager.class);SharedPreferences p=sp(c);
-              JSONArray old=new JSONArray(p.getString("ids","[]"));
-              for(int k=0;k<old.length();k++){PendingIntent o=pi(c,old.getString(k),"","",0,PendingIntent.FLAG_NO_CREATE);if(o!=null){am.cancel(o);o.cancel();}}
-              JSONArray l=new JSONArray(p.getString("list","[]")),ids=new JSONArray();long now=System.currentTimeMillis();
-              for(int k=0;k<l.length();k++){JSONObject r=l.getJSONObject(k);JSONArray t=r.getJSONArray("times");long at=0;
-                for(int q=0;q<t.length();q++)if(t.getLong(q)>now){at=t.getLong(q);break;}
-                if(at==0)continue;String id=r.getString("id");PendingIntent pi=pi(c,id,r.getString("title"),r.getString("text"),at,PendingIntent.FLAG_UPDATE_CURRENT);
-                if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);
-                ids.put(id);}
-              p.edit().putString("ids",ids.toString()).apply();}catch(Exception e){}}
-            static void notifyNow(Context c,String id,String title,String text){channel(c);
-              Intent o=new Intent(c,MainActivity.class).putExtra("open",id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-              PendingIntent tap=PendingIntent.getActivity(c,id.hashCode(),o,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-              Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CH):new Notification.Builder(c);
-              b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setColor(0xFF48685A).setAutoCancel(true).setContentIntent(tap).setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PUBLIC).setWhen(System.currentTimeMillis());
-              if(Build.VERSION.SDK_INT<26)b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
-              c.getSystemService(NotificationManager.class).notify(id.hashCode(),b.build());}
-            static void testAlarm(Context c){AlarmManager am=c.getSystemService(AlarmManager.class);long at=System.currentTimeMillis()+60000;PendingIntent p=pi(c,"test","تجربة المنبّه","وصل التنبيه من النظام.",at,PendingIntent.FLAG_UPDATE_CURRENT);
-              if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);}
-            public static class AlarmReceiver extends BroadcastReceiver{@Override public void onReceive(Context c,Intent i){
-              String id=i.getStringExtra("id");notifyNow(c,id,i.getStringExtra("title"),i.getStringExtra("text"));
-              long at=i.getLongExtra("at",0);
-              try{JSONArray l=new JSONArray(sp(c).getString("list","[]"));for(int k=0;k<l.length();k++){JSONObject r=l.getJSONObject(k);if(r.getString("id").equals(id)){JSONArray t=r.getJSONArray("times"),n=new JSONArray();for(int q=0;q<t.length();q++)if(t.getLong(q)>at)n.put(t.getLong(q));r.put("times",n);}}sp(c).edit().putString("list",l.toString()).apply();}catch(Exception e){}
-              schedule(c);}}
-            public static class BootReceiver extends BroadcastReceiver{@Override public void onReceive(Context c,Intent i){schedule(c);}}
-          }
-          RATTIB_EOF
-          mkdir -p app/src/main/res/drawable
+          for f in MainActivity.java Reminders.java; do
+            [ -f "$f" ] || { echo "ERROR: upload $f to the repo root"; exit 1; }
+            cp "$f" app/src/main/java/com/rattib/app/"$f"
+          done
+          [ -f AndroidManifest.xml ] || { echo "ERROR: upload AndroidManifest.xml to the repo root"; exit 1; }
+          cp AndroidManifest.xml app/src/main/AndroidManifest.xml
+          if [ -f rattib-chime.wav ]; then cp rattib-chime.wav app/src/main/res/raw/rattib_chime.wav; else echo "no rattib-chime.wav: default sound"; fi
           cat > app/src/main/res/drawable/ic_stat.xml <<'RATTIB_EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"/></vector>
           RATTIB_EOF
           cp rattib.html app/src/main/assets/rattib.html
-
       - name: Fixed signing key (build FAILS if the key file is missing)
         run: |
           test -f rattib.p12 || { echo "ERROR: upload rattib.p12 to the repo root"; exit 1; }
