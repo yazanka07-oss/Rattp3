@@ -1,10 +1,22 @@
-name: Build APK
-on: workflow_dispatch
+name: Build RATTIB Beta APK
+on:
+  workflow_dispatch:
+  push:
+    branches: ['dev/rattib-v4-beta']
+permissions:
+  contents: read
 jobs:
   build:
+    if: github.ref == 'refs/heads/dev/rattib-v4-beta'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Test backup validation
+        run: node tests/storage.cjs
+      - name: Test UI and migration in Chrome
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.51.1
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/smoke.cjs
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 17}
       - name: Android SDK (preinstalled on runner, tolerate failure)
@@ -45,9 +57,8 @@ jobs:
           cat > app/build.gradle <<'RATTIB_EOF'
           plugins{id 'com.android.application'}
           android{namespace 'com.rattib.app';compileSdk 34
-           signingConfigs{rattib{storeFile file('rattib.p12');storePassword 'android';keyAlias 'androiddebugkey';keyPassword 'android';storeType 'pkcs12'}}
-           defaultConfig{applicationId 'com.rattib.app';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '1.0'}
-           buildTypes{debug{signingConfig signingConfigs.rattib}}
+           defaultConfig{applicationId 'com.rattib.app.beta';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '4.1-beta'}
+           buildTypes{release{signingConfig signingConfigs.debug;minifyEnabled false}}
            compileOptions{sourceCompatibility JavaVersion.VERSION_1_8;targetCompatibility JavaVersion.VERSION_1_8}}
           dependencies{implementation 'androidx.webkit:webkit:1.8.0'}
           RATTIB_EOF
@@ -61,12 +72,7 @@ jobs:
           cat > app/src/main/res/drawable/ic_stat.xml <<'RATTIB_EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"/></vector>
           RATTIB_EOF
-          cp rattib.html app/src/main/assets/rattib.html
-      - name: Fixed signing key (build FAILS if the key file is missing)
-        run: |
-          test -f rattib.p12 || { echo "ERROR: upload rattib.p12 to the repo root"; exit 1; }
-          cp rattib.p12 app/rattib.p12
-          keytool -list -keystore app/rattib.p12 -storetype pkcs12 -storepass android | grep -E "androiddebugkey|SHA-256|SHA256"
+          cp rattib.html storage.js signature.css app/src/main/assets/
       - name: App launcher icon (optional - skipped if rattib-icon.png is missing)
         continue-on-error: true
         run: |
@@ -83,14 +89,13 @@ jobs:
           echo '<resources><color name="ic_bg">#FCF4E9</color></resources>' > $R/values/colors.xml
           echo '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_bg"/><foreground android:drawable="@drawable/ic_foreground"/></adaptive-icon>' > $R/mipmap-anydpi-v26/ic_launcher.xml
           sed -i 's|<application |<application android:icon="@mipmap/ic_launcher" |' app/src/main/AndroidManifest.xml
-      - run: gradle assembleDebug -Pvc=${{ github.run_number }}
-      - name: Show APK signature and version (for comparing builds)
-        continue-on-error: true
+      - run: gradle assembleRelease -Pvc=${{ github.run_number }}
+      - name: Verify APK signature
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
-          "$AS" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | head -4
+          "$AS" verify --print-certs app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
-        with: {name: rattib-apk, path: app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: rattib-v4.1-beta-apk, path: app/build/outputs/apk/release/app-release.apk}
         
