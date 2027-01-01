@@ -9,11 +9,11 @@ public class Reminders {
     int r=c.getResources().getIdentifier("rattib_chime","raw",c.getPackageName());
     Uri u=r>0?Uri.parse("android.resource://"+c.getPackageName()+"/"+r):android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION);
     ch.setSound(u,new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());m.createNotificationChannel(ch);}}
-  static void save(Context c,String j){sp(c).edit().putString("list",j).apply();schedule(c);}
+  static boolean save(Context c,String j){return sp(c).edit().putString("list",j).commit() && schedule(c);}
   static PendingIntent pi(Context c,String id,String t,String x,long at,int f,String rid){Intent i=new Intent(c,AlarmReceiver.class).putExtra("id",id).putExtra("rid",rid).putExtra("title",t).putExtra("text",x).putExtra("at",at);return PendingIntent.getBroadcast(c,id.hashCode(),i,f|PendingIntent.FLAG_IMMUTABLE);}
   static void arm(Context c,AlarmManager am,long at,PendingIntent p){if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);}
   /** يلغي التنبيهات القديمة ثم يجدول أول موعد قادم لكل تذكير (نفس requestCode = لا تكرار). */
-  static void schedule(Context c){try{AlarmManager am=c.getSystemService(AlarmManager.class);SharedPreferences p=sp(c);
+  static boolean schedule(Context c){try{AlarmManager am=c.getSystemService(AlarmManager.class);SharedPreferences p=sp(c);
     JSONArray old=new JSONArray(p.getString("ids","[]"));
     for(int k=0;k<old.length();k++){PendingIntent o=pi(c,old.getString(k),"","",0,PendingIntent.FLAG_NO_CREATE,"");if(o!=null){am.cancel(o);o.cancel();}}
     JSONArray l=new JSONArray(p.getString("list","[]")),ids=new JSONArray();long now=System.currentTimeMillis();
@@ -21,7 +21,7 @@ public class Reminders {
       for(int q=0;q<t.length();q++)if(t.getLong(q)>now){at=t.getLong(q);break;}
       if(at==0)continue;String id=r.getString("id");
       arm(c,am,at,pi(c,id,r.getString("title"),r.getString("text"),at,PendingIntent.FLAG_UPDATE_CURRENT,id));ids.put(id);}
-    p.edit().putString("ids",ids.toString()).apply();}catch(Exception e){android.util.Log.w("Rattib","Reminder scheduling failed",e);}}
+    p.edit().putString("ids",ids.toString()).apply();return true;}catch(Exception e){android.util.Log.w("Rattib","Reminder scheduling failed",e);return false;}}
   static android.graphics.Bitmap logo(Context c){try{android.graphics.drawable.Drawable d=c.getPackageManager().getApplicationIcon(c.getPackageName());int w=Math.max(d.getIntrinsicWidth(),192),h=Math.max(d.getIntrinsicHeight(),192);android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);android.graphics.Canvas cv=new android.graphics.Canvas(b);d.setBounds(0,0,w,h);d.draw(cv);return b;}catch(Exception e){return null;}}
   static PendingIntent act(Context c,String id,String rid,String a,String title,String text,int nid){Intent i=new Intent(c,ActionReceiver.class).putExtra("rid",rid).putExtra("a",a).putExtra("title",title).putExtra("text",text).putExtra("nid",nid);return PendingIntent.getBroadcast(c,(id+a).hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
   /** نص الإشعار من بيانات المستخدم فقط؛ الأزرار: تم / غفوة. */

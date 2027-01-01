@@ -2,13 +2,13 @@ name: Build RATTIB Stable APK
 on:
   workflow_dispatch:
   push:
-    branches: ['dev/rattib-v43-stable']
+    branches: ['dev/rattib-v44-ux']
 permissions:
   contents: read
   actions: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/dev/rattib-v43-stable' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/dev/rattib-v44-ux' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
           cat > app/build.gradle <<'RATTIB_EOF'
           plugins{id 'com.android.application'}
           android{namespace 'com.rattib.app';compileSdk 34
-           defaultConfig{applicationId 'com.rattib.app';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '4.3'}
+           defaultConfig{applicationId 'com.rattib.app';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '4.4'}
            signingConfigs{legacy{storeFile file(System.getenv('RATTIB_KEYSTORE'));storePassword System.getenv('RATTIB_STORE_PASSWORD');keyAlias System.getenv('RATTIB_KEY_ALIAS');keyPassword System.getenv('RATTIB_KEY_PASSWORD');storeType 'pkcs12'}}
            buildTypes{release{signingConfig signingConfigs.legacy;minifyEnabled false}}
            compileOptions{sourceCompatibility JavaVersion.VERSION_1_8;targetCompatibility JavaVersion.VERSION_1_8}}
@@ -82,7 +82,12 @@ jobs:
         continue-on-error: true
         run: |
           [ -f rattib-icon.png ] || { echo "no rattib-icon.png, using default icon"; exit 0; }
-          command -v convert >/dev/null 2>&1 || command -v magick >/dev/null 2>&1 || sudo apt-get install -y -q imagemagick >/dev/null 2>&1 || true
+          if ! command -v convert >/dev/null 2>&1 && ! command -v magick >/dev/null 2>&1; then
+            mkdir -p app/src/main/res/drawable-nodpi
+            cp rattib-icon.png app/src/main/res/drawable-nodpi/ic_launcher.png
+            sed -i 's|<application |<application android:icon="@drawable/ic_launcher" |' app/src/main/AndroidManifest.xml
+            exit 0
+          fi
           IM=convert; command -v magick >/dev/null && IM=magick
           R=app/src/main/res
           mkdir -p $R/mipmap-anydpi-v26 $R/drawable-nodpi $R/values
@@ -121,7 +126,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/old-apk"
-          gh run download 53137727011 --repo "$GITHUB_REPOSITORY" --name rattib-v4.1-stable-apk --dir "$RUNNER_TEMP/old-apk"
+          gh run download 53195021879 --repo "$GITHUB_REPOSITORY" --name rattib-v4.3-stable-apk --dir "$RUNNER_TEMP/old-apk"
           OLD=$(find "$RUNNER_TEMP/old-apk" -type f -name '*.apk' -print -quit)
           NEW=app/build/outputs/apk/release/app-release.apk
           AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
@@ -149,5 +154,5 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/rattib-legacy.p12" "$RUNNER_TEMP/rattib-legacy-workflow.yml"
       - uses: actions/upload-artifact@v4
-        with: {name: rattib-v4.3-stable-apk, path: app/build/outputs/apk/release/app-release.apk}
+        with: {name: rattib-v4.4-candidate-apk, path: app/build/outputs/apk/release/app-release.apk}
         

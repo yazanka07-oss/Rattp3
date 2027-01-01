@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
     });
     wv.addJavascriptInterface(new Object(){
       @JavascriptInterface public void exportBackup(String payload,String filename){runOnUiThread(()->{if(pendingBackup!=null)return;pendingBackup=payload;try{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,filename);startActivityForResult(i,32);}catch(Exception e){pendingBackup=null;wv.evaluateJavascript("toast('تعذر فتح مدير الملفات','error')",null);}});}
-      @JavascriptInterface public void sync(String j){Reminders.save(MainActivity.this,j);}
+      @JavascriptInterface public boolean sync(String j){return Reminders.save(MainActivity.this,j);}
       @JavascriptInterface public String pending(){String p=pendingOpen;pendingOpen=null;return p==null?"":p;}
       @JavascriptInterface public String status(){try{org.json.JSONObject o=new org.json.JSONObject();o.put("notif",getSystemService(NotificationManager.class).areNotificationsEnabled());o.put("exact",Build.VERSION.SDK_INT<31||getSystemService(AlarmManager.class).canScheduleExactAlarms());o.put("battery",getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));o.put("mic",checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED);o.put("scheduled",new org.json.JSONArray(Reminders.sp(MainActivity.this).getString("ids","[]")).length());return o.toString();}catch(Exception e){return "{}";}}
       @JavascriptInterface public void testNow(){Reminders.notifyNow(MainActivity.this,"test","test","إشعار تجريبي","",true);}
