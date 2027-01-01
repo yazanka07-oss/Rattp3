@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const {fProgress,fQuadrant,fChecklistLines,fMakeChecklist,fToggleLine}=require('../focus.js');
+const main={id:'a',st:'new'};
+const tasks=[{id:'b',type:'task',par:'a',st:'done'},{id:'c',type:'task',par:'a',st:'new'},{id:'d',type:'task',par:'a',st:'done',arch:1}];
+assert.deepEqual(fProgress(main,tasks),{total:2,done:1,percent:50});
+assert.deepEqual(fProgress({...main,st:'done'},[]),{total:0,done:0,percent:100});
+assert.equal(fQuadrant({pr:'h',due:'2027-01-02'},'2027-01-02'),0);
+assert.equal(fQuadrant({pr:'h',due:'2027-01-03'},'2027-01-02'),1);
+assert.equal(fQuadrant({pr:'m',due:'2027-01-01'},'2027-01-02'),2);
+assert.equal(fQuadrant({pr:'l'},'2027-01-02'),3);
+const list=fMakeChecklist('أول\nثان\n\n- [x] ثالث');
+assert.equal(list,'- [ ] أول\n- [ ] ثان\n- [x] ثالث');
+assert.deepEqual(fChecklistLines(list).map(x=>x.checked),[false,false,true]);
+assert.equal(fToggleLine(list,0),'- [x] أول\n- [ ] ثان\n- [x] ثالث');
+assert.equal(fToggleLine(list,2),'- [ ] أول\n- [ ] ثان\n- [ ] ثالث');
+assert.equal(fToggleLine('فقرة',0),'فقرة');
+console.log('PASS: 11 Focus logic checks (progress, quadrants, checklist)');
