@@ -28,3 +28,7 @@ Yazan explicitly approved temporary use of the original signing key without rota
 
 ## V4.3 stable candidate
 Yazan explicitly requested stable publication following Beta 26. Candidate uses existing com.rattib.app, original temporary legacy key (previous exposure unresolved by prior approval), tested code from Batch 2, versionName 4.3. Gate compares new APK against actual V4.1 stable artifact from run 53137727011, ensures same signing certificate/application ID and higher versionCode; CI test now seeds v2 IndexedDB including existing audio and trash before v3 migration. No Batch 3. Main stays unchanged until successful CI. Real-device installation not yet verified; backup before upgrading.
+
+## V4.3 stable published — 2027-01-01
+- Main fast-forwarded from V4.1 to verified source `37738330442ee9e0b4db2dd59e5b18779d07b119`; stable versionName 4.3/versionCode 27, same app ID and original certificate. CI run https://github.com/yazanka07-oss/Rattp3/actions/runs/53195021879 completed successfully: backup validation, Chrome v1/v2 migration (including audio and trash), Gradle build, previous-APK signing/ID/version gate, artifact upload. Artifact https://github.com/yazanka07-oss/Rattp3/actions/runs/53195021879/artifacts/18423518261.
+- Upgrade in place after backup; real-device install not tested. Historical key exposure remediation deferred by user; no key change, no Batch 3. Docs-only record, no additional build. Economy: one candidate build; verified artifact promoted without rebuilding.
