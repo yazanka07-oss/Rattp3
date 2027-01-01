@@ -1,16 +1,20 @@
-name: Build RATTIB Beta APK
+name: Build RATTIB Stable APK
 on:
   workflow_dispatch:
   push:
-    branches: ['dev/rattib-v4-beta']
+    branches: ['dev/rattib-v4-stable']
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/dev/rattib-v4-beta'
+    if: github.ref == 'refs/heads/dev/rattib-v4-stable' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Test backup validation
         run: node tests/storage.cjs
       - name: Test UI and migration in Chrome
@@ -57,8 +61,9 @@ jobs:
           cat > app/build.gradle <<'RATTIB_EOF'
           plugins{id 'com.android.application'}
           android{namespace 'com.rattib.app';compileSdk 34
-           defaultConfig{applicationId 'com.rattib.app.beta';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '4.1-beta'}
-           buildTypes{release{signingConfig signingConfigs.debug;minifyEnabled false}}
+           defaultConfig{applicationId 'com.rattib.app';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '4.1'}
+           signingConfigs{legacy{storeFile file(System.getenv('RATTIB_KEYSTORE'));storePassword System.getenv('RATTIB_STORE_PASSWORD');keyAlias System.getenv('RATTIB_KEY_ALIAS');keyPassword System.getenv('RATTIB_KEY_PASSWORD');storeType 'pkcs12'}}
+           buildTypes{release{signingConfig signingConfigs.legacy;minifyEnabled false}}
            compileOptions{sourceCompatibility JavaVersion.VERSION_1_8;targetCompatibility JavaVersion.VERSION_1_8}}
           dependencies{implementation 'androidx.webkit:webkit:1.8.0'}
           RATTIB_EOF
@@ -89,13 +94,60 @@ jobs:
           echo '<resources><color name="ic_bg">#FCF4E9</color></resources>' > $R/values/colors.xml
           echo '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_bg"/><foreground android:drawable="@drawable/ic_foreground"/></adaptive-icon>' > $R/mipmap-anydpi-v26/ic_launcher.xml
           sed -i 's|<application |<application android:icon="@mipmap/ic_launcher" |' app/src/main/AndroidManifest.xml
-      - run: gradle assembleRelease -Pvc=${{ github.run_number }}
-      - name: Verify APK signature
+      - name: Prepare original signing key (temporary compatibility only)
         env:
+          LEGACY_COMMIT: 057e0ab49764d984fe4c5ae3ee52d902b4708541
+        run: |
+          umask 077
+          git show "$LEGACY_COMMIT:rattib.p12" > "$RUNNER_TEMP/rattib-legacy.p12"
+          git show "$LEGACY_COMMIT:.github/workflows/build-apk.yml" > "$RUNNER_TEMP/rattib-legacy-workflow.yml"
+          python3 - <<'PY'
+          import os,re,pathlib
+          src=pathlib.Path(os.environ['RUNNER_TEMP'],'rattib-legacy-workflow.yml').read_text()
+          names={'storePassword':'RATTIB_STORE_PASSWORD','keyAlias':'RATTIB_KEY_ALIAS','keyPassword':'RATTIB_KEY_PASSWORD'}
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('RATTIB_KEYSTORE='+str(pathlib.Path(os.environ['RUNNER_TEMP'],'rattib-legacy.p12'))+'\n')
+              for field,env in names.items():
+                  value=re.search(r"\b"+field+r"\s+'([^']+)'",src).group(1)
+                  print('::add-mask::'+value)
+                  f.write(env+'='+value+'\n')
+          PY
+          rm -f "$RUNNER_TEMP/rattib-legacy-workflow.yml"
+      - run: gradle assembleRelease -Pvc=${{ github.run_number }}
+      - name: Verify upgrade compatibility against previous stable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
-          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
-          "$AS" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/old-apk"
+          gh run download 49017120651 --repo "$GITHUB_REPOSITORY" --name rattib-apk --dir "$RUNNER_TEMP/old-apk"
+          OLD=$(find "$RUNNER_TEMP/old-apk" -type f -name '*.apk' -print -quit)
+          NEW=app/build/outputs/apk/release/app-release.apk
+          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | tail -1)
+          test -n "$OLD" && test -f "$NEW"
+          "$AS" verify --print-certs "$OLD" > "$RUNNER_TEMP/old-cert.txt"
+          "$AS" verify --print-certs "$NEW" > "$RUNNER_TEMP/new-cert.txt"
+          grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/old-cert.txt" > "$RUNNER_TEMP/old-digest"
+          grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/new-cert.txt" > "$RUNNER_TEMP/new-digest"
+          diff -u "$RUNNER_TEMP/old-digest" "$RUNNER_TEMP/new-digest"
+          "$AAPT" dump badging "$OLD" > "$RUNNER_TEMP/old-badging"
+          "$AAPT" dump badging "$NEW" > "$RUNNER_TEMP/new-badging"
+          python3 - <<'PY'
+          import os,re,pathlib
+          def package(which):
+              line=pathlib.Path(os.environ['RUNNER_TEMP'],which+'-badging').read_text().splitlines()[0]
+              m=re.search(r"name='([^']+)' versionCode='(\d+)'",line)
+              return m.group(1),int(m.group(2))
+          o,n=package('old'),package('new')
+          assert o[0]==n[0]=='com.rattib.app', (o,n)
+          assert n[1]>o[1], (o,n)
+          print(f'PASS: identical application ID and signing certificate; versionCode {o[1]} -> {n[1]}')
+          PY
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rattib-legacy.p12" "$RUNNER_TEMP/rattib-legacy-workflow.yml"
       - uses: actions/upload-artifact@v4
-        with: {name: rattib-v4.1-beta-apk, path: app/build/outputs/apk/release/app-release.apk}
+        with: {name: rattib-v4.1-stable-apk, path: app/build/outputs/apk/release/app-release.apk}
         
