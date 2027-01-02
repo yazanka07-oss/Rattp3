@@ -112,6 +112,7 @@ mark{background:var(--ws);color:var(--tx);border-radius:3px;padding:0 2px}
 <script src="storage.js"></script>
 <script src="life.js"></script>
 <script src="focus.js"></script>
+<script src="smart.js"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -130,7 +131,7 @@ $('#mb').onclick=e=>{if(e.target.id=='mb')H.fcm()};$('#md').addEventListener('in
 const dlg=(msg,btns,danger)=>new Promise(r=>{mo(`<p class="bd" style="font-size:1rem;color:var(--tx)">${esc(msg)}</p><div class="ac" style="border:0">${btns.map((b,i)=>`<button class="btn blk ${danger||i?'d':'p'}" data-i="${i}">${b}</button>`).join('')}<button class="btn blk" data-i="-1">إلغاء</button></div>`);pendingDialog=r;$('#md').onclick=e=>{const b=e.target.closest('[data-i]');if(b){pendingDialog=null;$('#md').onclick=null;cm();r(+b.dataset.i)}}});
 const tx=(s,m,f)=>new Promise((ok,no)=>{const t=db.transaction(s,m),r=f(t.objectStore(s));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
 const put=(o,s='items')=>tx(s,'readwrite',x=>x.put(o)),rm=(id,s='items')=>tx(s,'readwrite',x=>x.delete(id)),all=(s='items')=>tx(s,'readonly',x=>x.getAll()),get=(id,s)=>tx(s,'readonly',x=>x.get(id));
-async function sv(o,quiet){try{o.upd=Date.now();await put(o);const i=D.findIndex(x=>x.id==o.id);if(i<0)D.push(o);else D[i]=o;if(!quiet)toast('تم الحفظ ✓','success');return 1}catch(e){toast('فشل الحفظ: '+((e&&e.message)||'خطأ'),'error');return 0}}
+async function sv(o,quiet){try{o.upd=Date.now();smartCompletion(o,D.find(x=>x.id===o.id),o.upd);await put(o);const i=D.findIndex(x=>x.id==o.id);if(i<0)D.push(o);else D[i]=o;if(!quiet)toast('تم الحفظ ✓','success');return 1}catch(e){toast('فشل الحفظ: '+((e&&e.message)||'خطأ'),'error');return 0}}
 const td=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const fd=t=>new Date(t).toLocaleDateString('ar',{day:'numeric',month:'short'});
 const fm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -144,7 +145,7 @@ const localDate=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),Strin
 const addF=(s,f,a,interval=1)=>{const n=Number.isInteger(+interval)&&+interval>=1&&+interval<=365?+interval:1,d=new Date(s+'T12:00:00');if(f=='day')d.setDate(d.getDate()+n);if(f=='week')d.setDate(d.getDate()+7*n);if(f=='month'||f=='year'){const dy=a||d.getDate();d.setDate(1);if(f=='month')d.setMonth(d.getMonth()+n);else d.setFullYear(d.getFullYear()+n);d.setDate(Math.min(dy,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}return localDate(d)};
 const inPd=x=>{if(!x.due||x.st=='done')return false;const t=td();return x.due>=t&&x.due<=({today:t,week:addD(t,6),month:addD(t,29),year:addD(t,364)})[S.f.pd]};
 const pri=x=>({h:0,m:1,l:2})[x.pr]??3;
-async function nextRec(x){const a=x.dom||+(x.due||td()).slice(8);let n=addF(x.due||td(),x.fq,a,x.interval);while(n<=td())n=addF(n,x.fq,a,x.interval);const root=x.root||x.id,id='r_'+root+'_'+n;if(D.some(y=>y.id==id))return;if(await sv({...x,id,root,dom:a,st:'new',due:n,arch:0,created:Date.now()},1)){const r0=D.find(y=>y.id=='rm_'+x.id);if(r0)await sv({...r0,id:'rm_'+id,tk:id,d:n,on:1,created:Date.now()},1);toast('أُنشئت المهمة المتكررة التالية بتاريخ '+n,'success')}}
+async function nextRec(x){const a=x.dom||+(x.due||td()).slice(8);let n=addF(x.due||td(),x.fq,a,x.interval);while(n<=td())n=addF(n,x.fq,a,x.interval);const root=x.root||x.id,id='r_'+root+'_'+n;if(D.some(y=>y.id==id))return;if(await sv({...x,id,root,dom:a,st:'new',due:n,arch:0,created:Date.now(),completedAt:0,topDate:''},1)){const r0=D.find(y=>y.id=='rm_'+x.id);if(r0)await sv({...r0,id:'rm_'+id,tk:id,d:n,on:1,created:Date.now()},1);toast('أُنشئت المهمة المتكررة التالية بتاريخ '+n,'success')}}
 const late=x=>x.type=='task'&&x.st!='done'&&x.due&&x.due<td();
 const prog=p=>{const t=D.filter(x=>x.type=='task'&&x.pj==p.id&&!x.arch);return t.length?Math.round(t.filter(x=>x.st=='done').length/t.length*100):0};
 const prim=x=>x.arch?['rs','استعادة','p']:({project:['open','فتح','p'],audio:['play','▶ تشغيل','p'],draw:['view','عرض','p'],idea:['toTask','← حوّلها لمهمة','p'],note:null,task:x.st=='new'?['doing','بدء التنفيذ']:['edit','تعديل']})[x.type];
@@ -230,7 +231,7 @@ function pl(){const l=$('#list');if(l&&LS[S.v])l.innerHTML=LS[S.v]()}
 function render(){const v=S.v,act=NV.some(n=>n[0]==v)?v:NVMAP[v]||'';
  $('#app').innerHTML=(V[v]||V.home)();
  if($('#nv').dataset.active!==act||!$('#nv').children.length){$('#nv').dataset.active=act;$('#nv').innerHTML=NV.map(n=>n[0]=='add'?`<button class="add" data-a="plus" aria-label="إضافة">${I('plus')}</button>`:`<button class="${n[0]==act?'on':''}" aria-current="${n[0]==act?'page':'false'}" data-a="go" data-v="${n[0]}"><span class="ni">${I(n[2])}</span>${n[1]}</button>`).join('')}
- const fab=$('.quick-fab');fab.hidden=['home','achievement','more','toolArchive'].includes(v);fab.setAttribute('aria-label',({task:'إضافة مهمة',project:'إضافة مشروع',pd:'إضافة مهمة للمشروع',cal:'إضافة موعد',book:'كتابة فكرة',rem:'إضافة تذكير',life:'إضافة عنصر'})[v]||'إضافة سريعة');
+ const fab=$('.quick-fab');fab.hidden=['home','achievement','more','toolArchive','smartPlan','smartNotify','backup'].includes(v);fab.setAttribute('aria-label',({task:'إضافة مهمة',project:'إضافة مشروع',pd:'إضافة مهمة للمشروع',cal:'إضافة موعد',book:'كتابة فكرة',rem:'إضافة تذكير',life:'إضافة عنصر'})[v]||'إضافة سريعة');
  if($('#sp'))$('#sp').innerHTML='<option value="">كل المساحات</option>'+D.filter(x=>x.type=='space').map(s=>`<option value="${s.id}" ${S.sp==s.id?'selected':''}>${esc(s.title)}</option>`).join('');
  $('#bk').style.display=NV.some(n=>n[0]==v)?'none':'';document.querySelectorAll('[data-i]').forEach(e=>{if(IC[e.dataset.i])e.innerHTML=I(e.dataset.i)});const hq=$('#hq');if(hq){hq.value=S.draft||'';const gr=()=>{hq.style.height='auto';hq.style.height=Math.max(S.v==='book'?112:0,Math.min(hq.scrollHeight,S.v==='book'?260:120))+'px'};gr();hq.oninput=()=>{S.draft=hq.value;try{localStorage.setItem('rdraft',S.draft)}catch(e){};gr()};hq.onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing&&(S.v!=='book'||e.ctrlKey)){e.preventDefault();if(!busy){busy=1;Promise.resolve(H.hsend()).catch(()=>toast('تعذر الحفظ','error')).finally(()=>busy=0)}}}}
  try{localStorage.setItem('rsp',S.sp);localStorage.setItem('rdraft',S.draft||'')}catch(e){};const q=$('#q');if(q)q.oninput=()=>{S.q=q.value;clearTimeout(searchDelay);searchDelay=setTimeout(()=>{if($('#q')===q)pl()},90)};
@@ -293,7 +294,7 @@ function fires(x,n=1,from=Date.now()){const [h,mi]=(x.t||'09:00').split(':').map
   if(ok)out.push(c.getTime())}return out}
 const okTk=x=>!x.tk||(t=>t&&t.st!='done'&&!t.arch)(D.find(y=>y.id==x.tk));
 const upc=()=>D.filter(x=>x.type=='reminder'&&x.on!=0&&okTk(x)).map(x=>({x,f:fires(x,1)[0]})).filter(o=>o.f).sort((a,b)=>a.f-b.f);
-function syncRem(){if(!db)return;const l=D.filter(x=>x.type=='reminder'&&x.on!=0&&okTk(x)).map(x=>({id:x.id,title:(x.tk&&(D.find(y=>y.id==x.tk)||{}).title)||x.title,text:remText(x),stop:(x.tk&&(D.find(y=>y.id==x.tk)||{}).type=='task')?1:0,times:fires(x,40)})).filter(r=>r.times.length),j=JSON.stringify(l);
+function syncRem(){if(!db)return;const l=D.filter(x=>x.type=='reminder'&&x.on!=0&&okTk(x)).map(x=>({id:x.id,title:(x.tk&&(D.find(y=>y.id==x.tk)||{}).title)||x.title,text:remText(x),stop:(x.tk&&(D.find(y=>y.id==x.tk)||{}).type=='task')?1:0,times:fires(x,40)})).filter(r=>r.times.length),j=JSON.stringify(smartReminderList(l));
  if(j!==lastJ){try{if(window.RattibAndroid&&RattibAndroid.sync(j)===false)throw Error('sync');lastJ=j}catch(e){toast('تعذرت مزامنة التذكيرات','error')}}}
 function tick(){if(window.RattibAndroid){applyNative();syncRem();return}const now=Date.now();D.filter(x=>x.type=='reminder'&&x.on!=0&&okTk(x)).forEach(x=>{const f=fires(x,1,lastT)[0];if(f&&f<=now){const m=remText(x),tt=(x.tk&&(D.find(y=>y.id==x.tk)||{}).title)||x.title;if('Notification' in window&&Notification.permission=='granted')ntf(tt,m);else if($('#mb').classList.contains('o')){toast('تذكير: '+tt)}else{mo(`<b>⏰ ${esc(tt)}</b><p class="bd">${esc(m)}</p><button class="btn p blk" data-a="cm">تمام</button>`);try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}}});lastT=now}
 window.openFromNative=id=>{const x=D.find(y=>y.id==id),t=x&&x.tk&&D.find(y=>y.id==x.tk);if(t)H.edit({id:t.id});else H.go({v:'rem'})};
@@ -337,7 +338,9 @@ const onHome=x=>{if(x.arch||hhOn(x))return false;const rec=Date.now()-(x.upd||x.
 const xb=x=>`<button class="x" data-a="hh" data-id="${x.id}" aria-label="إخفاء من الرئيسية">${I('x')}</button>`;
 function rmkSum(){const e=$('#rmks');if(!e)return;const x=D.find(y=>y.id==S.rmk),t=($('#rmkt')||{}).value;document.querySelectorAll('[data-a=rmkq]').forEach(c=>c.classList.toggle('on',c.dataset.v===t));if(!t){e.textContent='';return}
  const hm=hmNow(),d=x.due||(t>hm?td():addD(td(),1)),past=d<td()||(d==td()&&t<=hm);e.innerHTML=past?'<span class="bg r">الوقت فات. اختر وقتاً قادماً أو غيّر موعد المهمة.</span>':`${I('bell')} سيصلك التذكير: ${dlab(d)} ${f12(t)}`}
-async function applyNative(){try{if(!(window.RattibAndroid&&window.RattibAndroid.takeActions))return;const a=JSON.parse(RattibAndroid.takeActions()||'[]');for(const o of a){if(o.a!='done')continue;const r=D.find(y=>y.id==o.id),it=r&&r.tk&&D.find(y=>y.id==r.tk);if(it&&it.type=='task'&&it.st!='done')await H.tg({id:it.id})}if(a.length)render()}catch(e){}}
+let nativeBusy=false;
+async function applyNative(){if(nativeBusy)return;nativeBusy=true;try{if(!(window.RattibAndroid&&window.RattibAndroid.takeActions))return;const a=JSON.parse(RattibAndroid.takeActions()||'[]');for(const o of a){if(o.a!='done')continue;const r=D.find(y=>y.id==o.id),it=r&&r.tk&&D.find(y=>y.id==r.tk);if(it&&it.type=='task'&&it.st!='done')await H.tg({id:it.id});if(!it||D.find(y=>y.id===it.id)?.st==='done')RattibAndroid.ackAction?.(o.id)}if(a.length){lastJ='';render()}}catch(e){}finally{nativeBusy=false}}
+
 function rqOpts(){const n=new Date(),h=n.getHours()+n.getMinutes()/60,o=[['h1','بعد ساعة']];if(h<7.9)o.push(['t08','اليوم 8:00 ص']);if(h<19.9)o.push(['t20','الليلة 8:00 م']);o.push(['n08','غداً 8:00 ص'],['n20','غداً 8:00 م']);return o}
 function rtSum(){const e=$('#rts');if(!e)return;const t=($('#f_rt')||{}).value,ch_=v=>document.querySelectorAll('[data-a=rtq]').forEach(c=>c.classList.toggle('on',c.dataset.v===v));
  if(!t){e.textContent='';ch_('');return}
@@ -505,6 +508,7 @@ try{history.pushState(1,'');addEventListener('popstate',()=>{history.pushState(1
 document.addEventListener('change',e=>{if((e.target.id||'').startsWith('hp-')){S.hp=hpNorm({tasks:$('#hp-task').value,events:$('#hp-event').value,limit:$('#hp-limit').value});hsSave();render();return}if(e.target.id=='sp'){S.sp=e.target.value;render()}if(e.target.id=='r_r'){const w=$('#r_wdw');if(w)w.style.display=['day','week'].includes(e.target.value)?'':'none'}});
 installLife();
 installFocus();
+installSmart();
 setInterval(lifeTick,1000);
 (async()=>{let t;try{t=localStorage.getItem('rt')}catch(e){}try{S.cm=localStorage.getItem('rcm')||'month'}catch(e){}S.cd=td();try{S.hs=hsNorm(JSON.parse(localStorage.getItem('rhs')));S.hp=hpNorm(JSON.parse(localStorage.getItem('rhsPrefs')))}catch(e){S.hs=hsNorm(null)}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  try{db=await openLocalDatabase();D=await all();Trash=await all('trash');Life=await all('life');try{const sp=localStorage.getItem('rsp');if(D.some(x=>x.type==='space'&&x.id===sp))S.sp=sp;S.draft=localStorage.getItem('rdraft')||''}catch(e){};if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}

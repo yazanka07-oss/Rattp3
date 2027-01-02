@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const {smartMinutes,smartClock,smartOverlap,smartSlots,smartFree,smartCompletion}=require('../smart.js');
+assert.equal(smartMinutes('08:30'),510);assert.equal(smartMinutes('24:00'),null);assert.equal(smartClock(510),'08:30');
+assert.equal(smartOverlap({start:5,end:10},{start:10,end:20}),false);
+assert.equal(smartOverlap({start:5,end:11},{start:10,end:20}),true);
+const d='2027-01-02',slots=smartSlots([{id:'e',type:'event',d,t1:'08:00',t2:'09:00'},{id:'t',type:'task',due:d,tm:'09:00',estimate:45}],[{id:'b',kind:'block',date:d,time:'10:00',end:'11:00'}],d);
+assert.equal(slots.length,3);assert.equal(smartFree(slots,30),660);assert.equal(smartFree(slots,30,480,570),null);
+assert.equal(smartCompletion({type:'task',st:'done'},{st:'new'},100).completedAt,100);
+assert.equal(smartCompletion({type:'task',st:'done'},{st:'done'},100).completedAt,undefined);
+assert.equal(smartCompletion({type:'task',st:'done'},{st:'done',completedAt:50},100).completedAt,50);
+assert.equal(smartCompletion({type:'task',st:'new',completedAt:50},{st:'done'},100).completedAt,undefined);
+console.log('PASS: 12 smart planning and completion assertions');

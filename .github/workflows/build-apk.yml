@@ -2,13 +2,13 @@ name: Build RATTIB Stable APK
 on:
   workflow_dispatch:
   push:
-    branches: ['dev/rattib-v45-focus']
+    branches: ['dev/rattib-v46-smart']
 permissions:
   contents: read
   actions: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/dev/rattib-v45-focus' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/dev/rattib-v46-smart' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Test backup validation
-        run: node tests/storage.cjs && node tests/focus.cjs
+        run: node tests/storage.cjs && node tests/focus.cjs && node tests/smart.cjs
       - name: Test UI and migration in Chrome
         run: |
           npm install --no-save --ignore-scripts playwright@1.51.1
@@ -61,7 +61,7 @@ jobs:
           cat > app/build.gradle <<'RATTIB_EOF'
           plugins{id 'com.android.application'}
           android{namespace 'com.rattib.app';compileSdk 34
-           defaultConfig{applicationId 'com.rattib.app';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '4.5'}
+           defaultConfig{applicationId 'com.rattib.app';minSdk 24;targetSdk 34;versionCode((project.findProperty('vc') ?: '1').toInteger());versionName '4.6'}
            signingConfigs{legacy{storeFile file(System.getenv('RATTIB_KEYSTORE'));storePassword System.getenv('RATTIB_STORE_PASSWORD');keyAlias System.getenv('RATTIB_KEY_ALIAS');keyPassword System.getenv('RATTIB_KEY_PASSWORD');storeType 'pkcs12'}}
            buildTypes{release{signingConfig signingConfigs.legacy;minifyEnabled false}}
            compileOptions{sourceCompatibility JavaVersion.VERSION_1_8;targetCompatibility JavaVersion.VERSION_1_8}}
@@ -77,7 +77,7 @@ jobs:
           cat > app/src/main/res/drawable/ic_stat.xml <<'RATTIB_EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"/></vector>
           RATTIB_EOF
-          cp rattib.html storage.js life.js focus.js signature.css app/src/main/assets/
+          cp rattib.html storage.js life.js focus.js smart.js signature.css app/src/main/assets/
           cp -r fonts app/src/main/assets/
       - name: App launcher icon (optional - skipped if rattib-icon.png is missing)
         continue-on-error: true
@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/old-apk"
-          gh run download 53199251602 --repo "$GITHUB_REPOSITORY" --name rattib-v4.4-candidate-apk --dir "$RUNNER_TEMP/old-apk"
+          gh run download 53204457490 --repo "$GITHUB_REPOSITORY" --name rattib-v4.5-candidate-apk --dir "$RUNNER_TEMP/old-apk"
           OLD=$(find "$RUNNER_TEMP/old-apk" -type f -name '*.apk' -print -quit)
           NEW=app/build/outputs/apk/release/app-release.apk
           AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
@@ -155,5 +155,5 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/rattib-legacy.p12" "$RUNNER_TEMP/rattib-legacy-workflow.yml"
       - uses: actions/upload-artifact@v4
-        with: {name: rattib-v4.5-candidate-apk, path: app/build/outputs/apk/release/app-release.apk}
+        with: {name: rattib-v4.6-candidate-apk, path: app/build/outputs/apk/release/app-release.apk}
         

@@ -23,6 +23,7 @@ function validItem(x){
  if(x.fq&&!['day','week','month','year'].includes(x.fq))return false;
  if(x.source&&!validId(x.source))return false;
  if(x.interval!=null&&x.interval!==''&&(!Number.isInteger(+x.interval)||+x.interval<1||+x.interval>365))return false;
+ if(x.estimate!=null&&(!Number.isInteger(x.estimate)||x.estimate<1||x.estimate>720)||x.topDate&&!validDate(x.topDate)||x.completedAt!=null&&(!Number.isFinite(x.completedAt)||x.completedAt<0))return false;
  if(x.list!=null&&![0,1,true,false].includes(x.list))return false;
  if(x.type==='draw'&&!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.img||''))return false;
  if(x.type==='event'&&!validDate(x.d)||x.type==='reminder'&&(!validDate(x.d)||!validTime(x.t)))return false;
